@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// El workflow de GitHub pasa -PappVersionCode=<número de ejecución>.
+// Cada compilación nueva = versionCode más alto = la app detecta que hay actualización.
+def vCode = (project.findProperty('appVersionCode') ?: '1').toInteger()
+
 android {
     namespace 'com.tekno.netscan'
     compileSdk 34
@@ -10,8 +14,36 @@ android {
         applicationId 'com.tekno.netscan'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode vCode
+        versionName "1.${vCode}"
+        // Repositorio donde se publican las versiones (GitHub lo da solo: usuario/repositorio)
+        buildConfigField 'String', 'UPDATE_REPO', "\"${System.getenv('GITHUB_REPOSITORY') ?: ''}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // Firma FIJA: sin esto cada compilación en GitHub usaría una clave distinta
+    // y Android rechazaría la actualización sobre la versión instalada.
+    signingConfigs {
+        fija {
+            storeFile file('netscan.jks')
+            storeType 'pkcs12'
+            storePassword 'netscan2026'
+            keyAlias 'netscan'
+            keyPassword 'netscan2026'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.fija
+        }
+        release {
+            signingConfig signingConfigs.fija
+            minifyEnabled false
+        }
     }
 
     compileOptions {
