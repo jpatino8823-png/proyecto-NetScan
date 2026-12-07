@@ -33,3 +33,8 @@ Escáner de red Wi-Fi tipo Fing para Android. Se compila solo con GitHub Actions
   En ese caso los equipos se recuerdan por IP y el fabricante/tipo se adivina por los puertos.
 - Los teléfonos modernos usan MAC aleatoria por red, así que no tienen fabricante real.
 - El escaneo cubre la red /24 del teléfono (254 direcciones).
+
+## Prueba de velocidad (pestaña 🚀 Velocidad)
+- Prueba varios servidores en orden (Cloudflare, Tele2, CacheFly, OVH): usa el primero que responda.
+- Descarga con 4 conexiones y subida con 3 en paralelo; ignora el arranque lento inicial para medir la velocidad real.
+- Si algo falla, la pantalla muestra en rojo el servidor y el motivo (sin Internet, sitio bloqueado, hora incorrecta, HTTP 4xx…).

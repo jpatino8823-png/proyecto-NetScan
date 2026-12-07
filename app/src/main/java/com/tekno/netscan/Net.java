@@ -405,9 +405,23 @@ final class Net {
         }
     }
 
-    /** IP pública, proveedor y ubicación aproximada. */
+    /** IP pública, proveedor y ubicación aproximada (con servicios de respaldo). */
     static JSONObject publicInfo() throws Exception {
-        return new JSONObject(get("https://speed.cloudflare.com/meta", null));
+        try {
+            return new JSONObject(get("https://speed.cloudflare.com/meta", null));
+        } catch (Exception ignored) { }
+        try {
+            JSONObject o = new JSONObject(get("https://ipinfo.io/json", null));
+            JSONObject r = new JSONObject();
+            r.put("clientIp", o.optString("ip", "—"));
+            r.put("asOrganization", o.optString("org", "—"));
+            r.put("city", o.optString("city", "—"));
+            r.put("country", o.optString("country", "—"));
+            return r;
+        } catch (Exception ignored) { }
+        JSONObject r = new JSONObject();
+        r.put("clientIp", get("https://api.ipify.org", null).trim());
+        return r;
     }
 
     static String vendorOnline(String mac) {
@@ -416,79 +430,5 @@ final class Net {
         } catch (Exception e) {
             return "";
         }
-    }
-
-    // ------------------------------------------------------------------ velocidad
-    /** {latencia mínima ms, jitter ms} */
-    static double[] latency() throws IOException {
-        List<Double> v = new ArrayList<>();
-        for (int i = 0; i < 6; i++) {
-            long t = System.nanoTime();
-            HttpURLConnection c = open("https://speed.cloudflare.com/__down?bytes=0", "GET");
-            c.getResponseCode();
-            readAll(c.getInputStream());
-            double ms = (System.nanoTime() - t) / 1e6;
-            if (i > 0) v.add(ms);   // la primera incluye el saludo TLS
-        }
-        double min = Double.MAX_VALUE, jit = 0;
-        for (int i = 0; i < v.size(); i++) {
-            min = Math.min(min, v.get(i));
-            if (i > 0) jit += Math.abs(v.get(i) - v.get(i - 1));
-        }
-        return new double[]{min, v.size() > 1 ? jit / (v.size() - 1) : 0};
-    }
-
-    static double download(long ms, AtomicBoolean cancel, Prog prog) throws IOException {
-        HttpURLConnection c = open("https://speed.cloudflare.com/__down?bytes=200000000", "GET");
-        long t0 = System.nanoTime(), last = t0, total = 0;
-        try (InputStream in = c.getInputStream()) {
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                total += n;
-                long now = System.nanoTime();
-                if (now - last > 300000000L) {
-                    prog.on(total * 8 / 1e6 / ((now - t0) / 1e9));
-                    last = now;
-                }
-                if ((now - t0) / 1e6 > ms || cancel.get()) break;
-            }
-        } finally {
-            c.disconnect();
-        }
-        return total * 8 / 1e6 / Math.max(0.001, (System.nanoTime() - t0) / 1e9);
-    }
-
-    static double upload(long ms, AtomicBoolean cancel, Prog prog) throws IOException {
-        final int chunk = 2000000;
-        byte[] data = new byte[32768];
-        new java.util.Random().nextBytes(data);
-        long t0 = System.nanoTime(), last = t0, total = 0;
-        while ((System.nanoTime() - t0) / 1e6 < ms && !cancel.get()) {
-            HttpURLConnection c = open("https://speed.cloudflare.com/__up", "POST");
-            c.setDoOutput(true);
-            c.setFixedLengthStreamingMode(chunk);
-            try {
-                try (OutputStream os = c.getOutputStream()) {
-                    int sent = 0;
-                    while (sent < chunk) {
-                        int n = Math.min(data.length, chunk - sent);
-                        os.write(data, 0, n);
-                        sent += n;
-                        total += n;
-                        long now = System.nanoTime();
-                        if (now - last > 300000000L) {
-                            prog.on(total * 8 / 1e6 / ((now - t0) / 1e9));
-                            last = now;
-                        }
-                        if (cancel.get()) break;
-                    }
-                }
-                c.getResponseCode();
-            } finally {
-                c.disconnect();
-            }
-        }
-        return total * 8 / 1e6 / Math.max(0.001, (System.nanoTime() - t0) / 1e9);
     }
 }
